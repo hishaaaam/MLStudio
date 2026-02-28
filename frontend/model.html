@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aura ML | Model Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+</head>
+
+<body>
+    <div class="bg-particles"></div>
+
+    <div class="container">
+        <header>
+            <a href="/" class="logo">Aura<span>ML</span></a>
+            <nav>
+                <a href="/" class="btn">← Back to Hub</a>
+            </nav>
+        </header>
+
+        <main>
+            <div class="hero" style="text-align: left; margin-bottom: 2rem;">
+                <h1 id="page-title" style="font-size: 2.5rem;">Loading Model...</h1>
+                <p id="page-desc">Initializing neural pathways and loading pipelines.</p>
+            </div>
+
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('inference')">Inference Engine</button>
+                <button class="tab" onclick="switchTab('evaluation')">Evaluation & Metrics</button>
+            </div>
+
+            <!-- INFERENCE TAB -->
+            <div id="inference" class="tab-content active glass-panel">
+                <div class="model-layout split">
+
+                    <div class="input-section">
+                        <h3 style="margin-bottom: 1.5rem; color: var(--cyan);">Input Parameters</h3>
+                        <form id="prediction-form">
+                            <div id="dynamic-inputs">
+                                <!-- Inputs injected via JS -->
+                            </div>
+                            <button type="submit" class="btn primary" style="width: 100%; margin-top: 1rem;">
+                                <span id="btn-text">Execute Inference</span>
+                                <div id="btn-loader" class="loader"></div>
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="output-section" style="display: flex; align-items: center; justify-content: center;">
+                        <div id="result-box" class="result-box" style="width: 100%; text-align: center;">
+                            <div class="result-title">Inference Result</div>
+                            <div id="result-main" class="result-main">--</div>
+                            <div id="result-sub" style="margin-top: 1rem; color: var(--text-muted); font-size: 0.9rem;">
+                            </div>
+                        </div>
+
+                        <div id="empty-state" style="text-align: center; color: var(--text-muted);">
+                            <div style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.5;">⚡</div>
+                            <p>Awaiting payload injection...</p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- EVALUATION TAB -->
+            <div id="evaluation" class="tab-content glass-panel">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem;">
+                    <h3 style="color: var(--cyan);">Model Validation Architectures</h3>
+                    <button class="btn" onclick="loadEvaluation()">Run Evaluation Suite</button>
+                </div>
+
+                <div id="eval-content" style="display: none;">
+                    <div id="metrics-container" class="metrics-grid">
+                        <!-- Metrics injected via JS -->
+                    </div>
+
+                    <div class="model-layout split" id="charts-container">
+                        <div id="chart1"
+                            style="height: 400px; width: 100%; background: rgba(0,0,0,0.2); border-radius: 8px;"></div>
+                        <div id="chart2"
+                            style="height: 400px; width: 100%; background: rgba(0,0,0,0.2); border-radius: 8px; display:none;">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="eval-loader" class="loader" style="margin: 3rem auto; width: 40px; height: 40px;"></div>
+
+            </div>
+
+        </main>
+    </div>
+
+    <script>
+        // Config and state
+        const urlParams = new URLSearchParams(window.location.search);
+        const useCase = urlParams.get('uc');
+
+        const config = {
+            'house_prices': {
+                title: 'House Price Oracle',
+                desc: 'Regression model predicting home values.',
+                inputs: [
+                    { id: 'area', label: 'Area (sq ft)', type: 'number', val: 1500 },
+                    { id: 'bedrooms', label: 'Bedrooms', type: 'number', val: 3 },
+                    { id: 'bathrooms', label: 'Bathrooms', type: 'number', val: 2 },
+                    { id: 'location_score', label: 'Location Score (1-10)', type: 'number', val: 5 }
+                ]
+            },
+            'customer_churn': {
+                title: 'Churn Predictor',
+                desc: 'Classification model predicting customer attrition.',
+                inputs: [
+                    { id: 'tenure', label: 'Tenure (months)', type: 'number', val: 12 },
+                    { id: 'monthly_charges', label: 'Monthly Charges ($)', type: 'number', val: 50.0 },
+                    { id: 'contract_type', label: 'Contract Type', type: 'select', opts: ['Month-to-month', 'One year', 'Two year'] }
+                ]
+            },
+            'student_scores': {
+                title: 'Academic Forecaster',
+                desc: 'Regression model predicting student exam scores.',
+                inputs: [
+                    { id: 'study_hours', label: 'Study Hours/Week', type: 'number', val: 5.0 },
+                    { id: 'attendance', label: 'Attendance (%)', type: 'number', val: 80.0 },
+                    { id: 'previous_score', label: 'Previous Score', type: 'number', val: 75.0 }
+                ]
+            },
+            'loan_approval': {
+                title: 'Credit Sentinel',
+                desc: 'Classification model predicting loan approval status.',
+                inputs: [
+                    { id: 'income', label: 'Annual Income ($)', type: 'number', val: 60000 },
+                    { id: 'credit_score', label: 'Credit Score', type: 'number', val: 650 },
+                    { id: 'loan_amount', label: 'Loan Amount ($)', type: 'number', val: 150000 }
+                ]
+            }
+        };
+
+        // Initialization
+        if (!useCase || !config[useCase]) {
+            window.location.href = '/';
+        }
+
+        const currentConfig = config[useCase];
+        document.getElementById('page-title').innerText = currentConfig.title;
+        document.getElementById('page-desc').innerText = currentConfig.desc;
+        document.title = "Aura ML | " + currentConfig.title;
+
+        // Generate Form
+        const dynamicInputs = document.getElementById('dynamic-inputs');
+        currentConfig.inputs.forEach(inp => {
+            const group = document.createElement('div');
+            group.className = 'form-group';
+
+            const label = document.createElement('label');
+            label.innerText = inp.label;
+            group.appendChild(label);
+
+            if (inp.type === 'select') {
+                const select = document.createElement('select');
+                select.id = inp.id;
+                select.className = 'form-control';
+                inp.opts.forEach(opt => {
+                    const o = document.createElement('option');
+                    o.value = opt; o.innerText = opt;
+                    select.appendChild(o);
+                });
+                group.appendChild(select);
+            } else {
+                const input = document.createElement('input');
+                input.type = 'number';
+                input.id = inp.id;
+                input.step = 'any';
+                input.value = inp.val;
+                input.className = 'form-control';
+                group.appendChild(input);
+            }
+
+            dynamicInputs.appendChild(group);
+        });
+
+        // Handle Form Submit
+        document.getElementById('prediction-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // UI loading state
+            document.getElementById('btn-text').style.display = 'none';
+            document.getElementById('btn-loader').style.display = 'block';
+            document.getElementById('empty-state').style.display = 'none';
+            document.getElementById('result-box').classList.remove('active');
+
+            const features = {};
+            currentConfig.inputs.forEach(inp => {
+                let val = document.getElementById(inp.id).value;
+                features[inp.id] = inp.type === 'number' ? parseFloat(val) : val;
+            });
+
+            try {
+                const res = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ use_case: useCase, features: features })
+                });
+                const data = await res.json();
+
+                // Format Output
+                const rm = document.getElementById('result-main');
+                const rs = document.getElementById('result-sub');
+
+                if (useCase === 'house_prices') {
+                    rm.innerText = "$" + data.prediction.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                    rm.style.color = "var(--cyan)";
+                    rs.innerText = "Estimated Market Value";
+                } else if (useCase === 'student_scores') {
+                    rm.innerText = parseFloat(data.prediction).toFixed(2);
+                    rm.style.color = "var(--cyan)";
+                    rs.innerText = "Projected Final Score / 100";
+                } else if (useCase === 'customer_churn') {
+                    if (data.prediction === 1) {
+                        rm.innerText = "High Flight Risk";
+                        rm.style.color = "var(--magenta)";
+                    } else {
+                        rm.innerText = "Stable";
+                        rm.style.color = "var(--cyan)";
+                    }
+                    rs.innerText = (data.probability * 100).toFixed(1) + "% probability of churn";
+                } else if (useCase === 'loan_approval') {
+                    if (data.prediction === 1) {
+                        rm.innerText = "Approved";
+                        rm.style.color = "var(--cyan)";
+                    } else {
+                        rm.innerText = "Rejected";
+                        rm.style.color = "var(--magenta)";
+                    }
+                    rs.innerText = (data.probability * 100).toFixed(1) + "% algorithmic confidence";
+                }
+
+                document.getElementById('result-box').classList.add('active');
+
+            } catch (err) {
+                alert('Error running inference. Check console.');
+                console.error(err);
+            } finally {
+                document.getElementById('btn-text').style.display = 'block';
+                document.getElementById('btn-loader').style.display = 'none';
+            }
+        });
+
+        // Tab Switching
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(tc => tc.classList.remove('active'));
+
+            event.target.classList.add('active');
+            document.getElementById(tabId).classList.add('active');
+        }
+
+        // Load Evaluation
+        async function loadEvaluation() {
+            document.getElementById('eval-content').style.display = 'none';
+            document.getElementById('eval-loader').style.display = 'block';
+
+            try {
+                const res = await fetch(`/api/evaluate/${useCase}`);
+                const data = await res.json();
+
+                // Populate metrics
+                const mc = document.getElementById('metrics-container');
+                mc.innerHTML = ''; // clear
+
+                for (const [key, val] of Object.entries(data.metrics)) {
+                    let displayVal = parseFloat(val).toFixed(3);
+
+                    const box = document.createElement('div');
+                    box.className = 'metric-box';
+                    box.innerHTML = `
+                    <div class="metric-value">${displayVal}</div>
+                    <div class="metric-label">${key.toUpperCase()}</div>
+                `;
+                    mc.appendChild(box);
+                }
+
+                document.getElementById('eval-content').style.display = 'block';
+                document.getElementById('eval-loader').style.display = 'none';
+
+                // Fix Plotly backgrounds
+                const layoutOverride = {
+                    paper_bgcolor: 'rgba(0,0,0,0)',
+                    plot_bgcolor: 'rgba(0,0,0,0)',
+                    font: { color: '#ffffff', family: 'Inter' }
+                };
+
+                if (data.type === 'regression') {
+                    document.getElementById('chart2').style.display = 'none';
+                    document.getElementById('charts-container').style.gridTemplateColumns = '1fr';
+
+                    const p = data.plot_json;
+                    Plotly.newPlot('chart1', p.data, Object.assign({}, p.layout, layoutOverride), { responsive: true });
+                } else {
+                    document.getElementById('chart2').style.display = 'block';
+                    document.getElementById('charts-container').style.gridTemplateColumns = '1fr 1fr';
+
+                    const cm = data.cm_json;
+                    Plotly.newPlot('chart1', cm.data, Object.assign({}, cm.layout, layoutOverride), { responsive: true });
+
+                    if (data.roc_json) {
+                        const roc = data.roc_json;
+                        Plotly.newPlot('chart2', roc.data, Object.assign({}, roc.layout, layoutOverride), { responsive: true });
+                    }
+                }
+
+            } catch (err) {
+                alert('Error running evaluation suite.');
+                console.error(err);
+                document.getElementById('eval-loader').style.display = 'none';
+            }
+        }
+    </script>
+</body>
+
+</html>
